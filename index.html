@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="小步拆解器：輸入一個不知道從哪開始的任務，拆成 5 個今天就能做的小步驟，每步附完成標準與安全停損點。">
+<title>小步拆解器 StepBreaker</title>
+<style>
+:root {
+  --ink: #1f2a24; --muted: #5a665e; --green: #1e5c46; --green-soft: #eef4ef;
+  --cream: #faf6ee; --line: #ddd3c0; --warn: #9a3b12; --warn-soft: #fdf0e6;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Noto Sans TC", system-ui, -apple-system, sans-serif; background: var(--cream); color: var(--ink); line-height: 1.6; }
+main { max-width: 720px; margin: 0 auto; padding: 40px 20px 64px; }
+h1 { color: var(--green); margin: 0 0 4px; font-size: 2rem; }
+h2 { margin: 0; font-size: 1.3rem; }
+.sub { color: var(--muted); margin-top: 0; }
+.examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 24px 0; }
+.examples-label { color: var(--muted); }
+button { font: inherit; cursor: pointer; border: 1px solid var(--green); background: #fff; color: var(--green); border-radius: 999px; padding: 8px 16px; }
+button:hover:not(:disabled) { background: var(--green-soft); }
+button:disabled { opacity: .55; cursor: wait; }
+button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px solid #9fc6b2; outline-offset: 2px; }
+#go { background: var(--green); color: #fff; font-size: 1.05rem; padding: 12px 32px; margin-top: 16px; }
+#go:hover:not(:disabled) { background: #174a38; }
+label[for="task"] { font-weight: 600; }
+textarea { width: 100%; font: inherit; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; margin-top: 6px; resize: vertical; }
+.hint { color: var(--muted); font-size: .9rem; margin: 4px 0 0; }
+fieldset { border: 1px solid var(--line); border-radius: 12px; margin-top: 16px; background: #fff; }
+fieldset label { margin-right: 20px; cursor: pointer; }
+#status { min-height: 1.6em; color: var(--muted); }
+.result-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+.source { font-size: .85rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; background: #fff; }
+#copy { margin-left: auto; }
+.progress-wrap { height: 10px; background: #ece4d2; border-radius: 999px; margin-top: 16px; overflow: hidden; }
+#progress-bar { height: 100%; width: 0; background: var(--green); border-radius: 999px; transition: width .3s ease; }
+#progress { color: var(--muted); margin: 6px 0 16px; }
+#steps { padding-left: 0; list-style: none; margin: 0; }
+#steps li { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+#steps li.checked { background: var(--green-soft); }
+#steps li.checked .action { text-decoration: line-through; color: #8a958d; }
+.step-head { cursor: pointer; color: var(--green); }
+.step-head input { width: 1.1rem; height: 1.1rem; vertical-align: -2px; }
+.action { font-size: 1.1rem; font-weight: 600; margin: 8px 0; }
+#steps p { margin: 6px 0; }
+.tag { font-size: .8rem; border-radius: 6px; padding: 2px 8px; background: var(--green-soft); color: var(--green); white-space: nowrap; }
+.tag.stop { background: var(--warn-soft); color: var(--warn); }
+.warn { color: var(--warn); }
+#all-done { background: var(--green-soft); border: 1px solid #cfe0d4; border-radius: 12px; padding: 14px 16px; color: var(--green); font-weight: 600; }
+footer { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 16px; color: var(--muted); font-size: .92rem; }
+@media (max-width: 480px) {
+  main { padding-top: 24px; }
+  #copy { margin-left: 0; }
+  #go { width: 100%; }
+}
+
+</style>
+</head>
+<body>
+<main>
+  <h1>小步拆解器</h1>
+  <p class="sub">輸入一個不知道從哪開始的任務，拆成 5 個今天就能做的小步驟。<br>
+  每一步都告訴你「做到什麼程度算完成」，還有「卡住時停在哪」。</p>
+
+  <section class="examples" aria-label="範例任務">
+    <span class="examples-label">先試試範例：</span>
+    <button type="button" data-example="把我的筆記變成一份簡報">把筆記變簡報</button>
+    <button type="button" data-example="讓 AI 每天自動幫我整理資料">讓 AI 每天自動整理</button>
+    <button type="button" data-example="做一個自己的小工具">做自己的小工具</button>
+  </section>
+
+  <label for="task">你的任務</label>
+  <textarea id="task" rows="3" maxlength="500" placeholder="例如：把手機裡的照片整理成相簿"></textarea>
+  <p class="hint"><span id="char-count">0 / 500</span>　寫一句話就好，不用寫得很完整。</p>
+
+  <fieldset>
+    <legend>你的程度</legend>
+    <label><input type="radio" name="level" value="new" checked> 完全沒做過</label>
+    <label><input type="radio" name="level" value="some"> 做過一點</label>
+  </fieldset>
+
+  <button id="go" type="button">拆成 5 步</button>
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <section id="result" hidden>
+    <div class="result-head">
+      <h2>你的 5 個小步驟</h2>
+      <span id="source" class="source"></span>
+      <button id="copy" type="button">一鍵複製清單</button>
+    </div>
+    <div class="progress-wrap" aria-hidden="true"><div id="progress-bar"></div></div>
+    <p id="progress"></p>
+    <ol id="steps"></ol>
+    <p id="all-done" hidden>5 步都完成了，今天就到這裡。把成果存好，明天再接下一步。</p>
+  </section>
+
+  <footer>
+    <p>遇到密碼、付款、刪除的步驟，一律先停下確認，只走官方流程，不分享密碼與驗證碼。</p>
+  </footer>
+  <!-- Visitor counter slot: insert counter embed here before deploying.
+       Options researched 2026-12-16: GoatCounter (needs free account) or
+       hitscounter.dev badge (no signup; seeyoufarm original shut down 2025-03-16). Keep empty until Arthur picks. -->
+  <div id="visitor-counter" aria-label="visitor counter"></div>
+
+</main>
+<script>
+// Demo breakdown logic copied verbatim from stepbreaker/server.js (demo mode).
+const EXAMPLE_STEPS = {
+  '把我的筆記變成一份簡報': [
+    { action: '挑一份最短的筆記，先只用它試做，不要一次全上', done: '選好一份筆記，知道它大概幾段', stop: '筆記太長就先截第一段，範圍越小越好開始' },
+    { action: '把筆記分成 3 段：問題、重點、下一步，一段先當一頁', done: '紙上或備忘錄有 3 個小標題', stop: '分不出來就照原文順序切，不用重寫' },
+    { action: '開一個空白簡報，只做封面和第 1 頁', done: '有封面標題＋第 1 頁內容', stop: '先停下確認：登入只走官方網址，不點陌生連結' },
+    { action: '把剩下 2 段各放一頁，每頁只留一句重點', done: '共 4 頁，每頁一句話講得完', stop: '字太多就刪到只剩重點，細節口頭講就好' },
+    { action: '存檔並從頭播一次，記下哪一頁最卡', done: '檔案存好、卡點寫下來了', stop: '今天到這裡就好，美化留到下次' },
+  ],
+  '讓 AI 每天自動幫我整理資料': [
+    { action: '先寫下：每天想整理什麼、整理完要看到什麼樣子', done: '一句話寫清輸入和輸出', stop: '想不出來就先選最煩的那一件重複事' },
+    { action: '今天先手動做一次，記下你實際點了哪幾步', done: '有一份手動步驟清單', stop: '先停下確認：涉及登入只走官方流程，不分享密碼與驗證碼' },
+    { action: '把清單裡重複的部分交給 AI 試一次，只試一天份', done: 'AI 產出一份你看得懂的整理結果', stop: '結果不對就停下改指令，不要直接讓它每天跑' },
+    { action: '對照手動版檢查 AI 版，缺什麼、錯什麼寫下來', done: '差異清單寫好了', stop: '先停下確認：涉及付款或刪除資料前，先看清楚再按' },
+    { action: '決定明天同一時間再試一次，連續對 3 天才算自動化', done: '明天的試跑時間定好了', stop: '還不穩就維持手動，不用急著全自動' },
+  ],
+  '做一個自己的小工具': [
+    { action: '寫下這個工具只解決一個什麼問題，給誰用', done: '一句話：誰、用它做什麼', stop: '想做很多功能時，先只留最痛的那一個' },
+    { action: '畫出畫面草圖：輸入什麼、按什麼、看到什麼', done: '紙上有一個簡單畫面', stop: '畫不出來就先寫三行字代替' },
+    { action: '做最小版本：一個輸入、一個按鈕、一個結果', done: '自己能完整操作一次', stop: '卡住超過 15 分鐘就停下，記下卡在哪一步' },
+    { action: '拿給一個人試用，只看他卡在哪，不先解釋', done: '記下至少一個卡點', stop: '先停下確認：不要把密碼或金鑰寫進工具裡分享' },
+    { action: '只修最卡的那一處，存好並寫下下一個功能', done: '修好一處、下一步寫好了', stop: '今天到這裡就好，不用一次做完' },
+  ],
+};
+
+const SENSITIVE = /密碼|驗證碼|付款|刷卡|刪除|登入|帳號|轉帳|匯款|金鑰/;
+
+function demoSteps(task) {
+  // Fallback when no API key is configured, so the UI flow can be tried end to end.
+  if (EXAMPLE_STEPS[task]) return EXAMPLE_STEPS[task];
+  const sensitive = SENSITIVE.test(task);
+  return [
+    { action: `先把「${task}」寫成一句話：完成後你會看到什麼？`, done: '紙上或備忘錄有一句完成畫面', stop: '想不出來就先寫最接近的一版，不用完美' },
+    { action: '找出需要的工具或帳號，只確認官方網站或官方 App', done: '手邊有官方入口的連結或 App', stop: '先停下確認：登入只走官方網址，不點陌生連結、不分享密碼與驗證碼' },
+    { action: sensitive ? '先停下確認這一步會碰到什麼：密碼、付款還是刪除，確認完再動手' : '做最小的一步試做：只完成第一個小成果', done: sensitive ? '知道哪一步要停、停下來找誰確認' : '有一個看得到的初步成果', stop: sensitive ? '先停下確認：只走官方流程，不把密碼或驗證碼給任何人' : '卡住超過 15 分鐘就停下，記下卡在哪一步' },
+    { action: '檢查成果，對照第 1 步的完成畫面，缺什麼補什麼', done: '缺口清單寫下來了', stop: '先停下確認：涉及付款或刪除前，先看清楚再按' },
+    { action: '把成果存好，並寫下下次接著做的第一步', done: '檔案存好、下一步寫好了', stop: '今天到這裡就好，不用一次做完' },
+  ];
+}
+
+const taskEl = document.getElementById('task');
+const statusEl = document.getElementById('status');
+const resultEl = document.getElementById('result');
+const stepsEl = document.getElementById('steps');
+const progressEl = document.getElementById('progress');
+const progressBarEl = document.getElementById('progress-bar');
+const sourceEl = document.getElementById('source');
+const allDoneEl = document.getElementById('all-done');
+const goBtn = document.getElementById('go');
+const copyBtn = document.getElementById('copy');
+const charCountEl = document.getElementById('char-count');
+let current = null;
+let busy = false;
+
+function updateCharCount() {
+  charCountEl.textContent = `${taskEl.value.length} / 500`;
+}
+taskEl.addEventListener('input', updateCharCount);
+updateCharCount();
+
+document.querySelectorAll('[data-example]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    taskEl.value = btn.dataset.example;
+    updateCharCount();
+    runBreakdown();
+  });
+});
+
+function render(result) {
+  current = result;
+  stepsEl.innerHTML = '';
+  result.steps.forEach((step, i) => {
+    const li = document.createElement('li');
+    const warn = /密碼|付款|刪除|登入|驗證碼|刷卡|轉帳/.test(`${step.action}${step.stop}`);
+    li.innerHTML = `
+      <label class="step-head"><input type="checkbox" data-i="${i}"> <strong>第 ${i + 1} 步</strong></label>
+      <p class="action"></p>
+      <p><span class="tag done">完成標準</span> <span class="done-text"></span></p>
+      <p class="${warn ? 'warn' : ''}"><span class="tag stop">停損點</span> <span class="stop-text"></span></p>`;
+    li.querySelector('.action').textContent = step.action;
+    li.querySelector('.done-text').textContent = step.done;
+    li.querySelector('.stop-text').textContent = step.stop;
+    stepsEl.appendChild(li);
+  });
+  stepsEl.querySelectorAll('input[type=checkbox]').forEach((box) => box.addEventListener('change', updateProgress));
+  sourceEl.textContent = result.source === 'demo' ? '示範拆解（尚未接上模型）' : '模型拆解';
+  updateProgress();
+  resultEl.hidden = false;
+}
+
+function updateProgress() {
+  const boxes = [...stepsEl.querySelectorAll('input[type=checkbox]')];
+  const done = boxes.filter((b) => b.checked).length;
+  progressEl.textContent = boxes.length ? `已完成 ${done} / ${boxes.length}` : '';
+  progressBarEl.style.width = boxes.length ? `${(done / boxes.length) * 100}%` : '0%';
+  allDoneEl.hidden = !(boxes.length && done === boxes.length);
+  boxes.forEach((b) => b.closest('li').classList.toggle('checked', b.checked));
+}
+
+async function runBreakdown() {
+  if (busy) return;
+  const task = taskEl.value.trim();
+  if (!task) { statusEl.textContent = '先輸入一個任務，或點上面的範例。'; taskEl.focus(); return; }
+  busy = true;
+  goBtn.disabled = true;
+  goBtn.textContent = '拆解中…';
+  statusEl.textContent = '拆解中…';
+  try {
+    if (task.length > 500) throw new Error('請輸入任務（500 字以內）');
+    const data = { source: 'demo', steps: demoSteps(task) };
+    render(data);
+    statusEl.textContent = data.source === 'demo'
+      ? '這是示範拆解（尚未接上模型），流程和正式版一樣。'
+      : '拆好了，從第 1 步開始就好。';
+    resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (err) {
+    statusEl.textContent = (err.name === 'TimeoutError' || err.name === 'AbortError')
+      ? '等太久了（逾時），請再按一次「拆成 5 步」。'
+      : err.message;
+  } finally {
+    busy = false;
+    goBtn.disabled = false;
+    goBtn.textContent = '拆成 5 步';
+  }
+}
+
+goBtn.addEventListener('click', runBreakdown);
+taskEl.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') runBreakdown();
+});
+
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  // Fallback for non-secure contexts (plain http on a LAN address, etc.).
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  ta.remove();
+  if (!ok) throw new Error('copy failed');
+}
+
+copyBtn.addEventListener('click', async () => {
+  if (!current) return;
+  const boxes = [...stepsEl.querySelectorAll('input[type=checkbox]')];
+  const text = current.steps.map((s, i) =>
+    `${boxes[i].checked ? '☑' : '☐'} 第 ${i + 1} 步：${s.action}\n   完成標準：${s.done}\n   停損點：${s.stop}`).join('\n');
+  try {
+    await copyText(`小步拆解器：${taskEl.value.trim()}\n\n${text}`);
+    statusEl.textContent = '清單已複製，可以貼到備忘錄或訊息裡。';
+  } catch {
+    statusEl.textContent = '複製失敗，請手動選取清單文字複製。';
+  }
+});
+
+</script>
+</body>
+</html>
