@@ -92,6 +92,10 @@ footer { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 16px;
     <div class="progress-wrap" aria-hidden="true"><div id="progress-bar"></div></div>
     <p id="progress"></p>
     <ol id="steps"></ol>
+    <div id="manual-copy" hidden>
+      <label for="manual-copy-text">自動複製被瀏覽器擋下了，請手動複製下面這段：</label>
+      <textarea id="manual-copy-text" rows="8" readonly></textarea>
+    </div>
     <p id="all-done" hidden>5 步都完成了，今天就到這裡。把成果存好，明天再接下一步。</p>
   </section>
 
@@ -131,10 +135,43 @@ const EXAMPLE_STEPS = {
 
 const SENSITIVE = /密碼|驗證碼|付款|刷卡|刪除|登入|帳號|轉帳|匯款|金鑰/;
 
+const CATEGORIES = [
+  { name: 'medical', test: /cat|dog|pet|vet|symptom|medication|doctor|clinic|貓|狗|寵物|獸醫|醫生|診所|症狀|用藥|看診|就醫/i, steps: (task) => [
+    { action: `先寫下「${task}」要帶去的重點：最擔心的一件事是什麼`, done: '紙上有最擔心的一句話', stop: '想不出來就先寫最近一次不對勁的情況' },
+    { action: '整理症狀時間軸：什麼時候開始、一天幾次、有沒有變嚴重', done: '有日期和次數的時間軸清單', stop: '記不清的日期先寫「約」，不要猜到很精確' },
+    { action: '列出目前的用藥與飲食：藥名、劑量、最近吃什麼', done: '用藥與飲食清單寫好了（拍照藥袋也可以）', stop: '先停下確認：不要自行改藥或停藥，等醫生說' },
+    { action: '寫下要問醫生的 3 個問題，依重要性排好', done: '3 個問題寫下來了', stop: '問題太多就只留最想知道答案的 3 個' },
+    { action: '把時間軸、用藥、問題整理成一頁，存好或印出來帶去', done: '一頁摘要完成、存在手機裡', stop: '今天到這裡就好，細節現場再補充' },
+  ]},
+  { name: 'photo', test: /photo|picture|image|album|照片|相簿|圖片|相片/i, steps: (task) => [
+    { action: `先決定「${task}」的範圍：只整理最近一個月或一個活動`, done: '範圍寫下來了（例如：今年的照片）', stop: '範圍太大就先縮到一個月，越小越好開始' },
+    { action: '先備份再動手：把範圍內的照片複製一份到雲端或電腦', done: '備份完成、能打開確認', stop: '先停下確認：備份沒好之前不刪任何一張' },
+    { action: '快速分類：依活動或人物建相簿，照片先丟進去不細看', done: '照片都進了某個相簿', stop: '分不出來的先放「待整理」相簿，不要卡住' },
+    { action: '刪重複與模糊：同一畫面只留最清楚的一張', done: '重複照片清掉一輪', stop: '先停下確認：刪除前先確認備份還在，刪錯救得回來' },
+    { action: '挑 10 張最喜歡的標記起來，寫下下次整理的範圍', done: '10 張精選標好、下次範圍寫好了', stop: '今天到這裡就好，不用一次整理完所有年份' },
+  ]},
+  { name: 'document', test: /document|presentation|slides|report|essay|文件|簡報|報告|筆記|文章|履歷/i, steps: (task) => [
+    { action: `先寫下「${task}」給誰看、看完要知道什麼`, done: '一句話：讀者是誰、重點是什麼', stop: '想不出來就先假設讀者完全沒背景' },
+    { action: '列出 3 個小標題：問題、重點、下一步', done: '紙上有 3 個小標題', stop: '列不出來就照資料出現的順序切' },
+    { action: '每個標題下只寫一句重點，先不修飾', done: '3 句重點寫好了', stop: '卡住就先寫口語版，之後再改' },
+    { action: '把重點展開成段落或頁面，每段只講一件事', done: '初稿完成、每段一句話講得完', stop: '字太多就刪到只剩重點，細節另外附' },
+    { action: '存檔並從頭讀一次，記下哪一段最卡', done: '檔案存好、卡點寫下來了', stop: '今天到這裡就好，美化留到下次' },
+  ]},
+];
+
 function demoSteps(task) {
   // Fallback when no API key is configured, so the UI flow can be tried end to end.
+  // v2: middle steps are tailored by task keywords (reviewer feedback), not one generic template.
   if (EXAMPLE_STEPS[task]) return EXAMPLE_STEPS[task];
   const sensitive = SENSITIVE.test(task);
+  const category = CATEGORIES.find((c) => c.test.test(task));
+  if (category) {
+    const steps = category.steps(task);
+    if (sensitive) {
+      steps[2] = { action: '先停下確認這一步會碰到什麼：密碼、付款還是刪除，確認完再動手', done: '知道哪一步要停、停下來找誰確認', stop: '先停下確認：只走官方流程，不把密碼或驗證碼給任何人' };
+    }
+    return steps;
+  }
   return [
     { action: `先把「${task}」寫成一句話：完成後你會看到什麼？`, done: '紙上或備忘錄有一句完成畫面', stop: '想不出來就先寫最接近的一版，不用完美' },
     { action: '找出需要的工具或帳號，只確認官方網站或官方 App', done: '手邊有官方入口的連結或 App', stop: '先停下確認：登入只走官方網址，不點陌生連結、不分享密碼與驗證碼' },
@@ -236,20 +273,25 @@ taskEl.addEventListener('keydown', (e) => {
 });
 
 async function copyText(text) {
+  // v2: clipboard API often fails inside embedded iframes (permissions policy),
+  // so fall back to execCommand, then to a visible manual-copy textarea.
   if (navigator.clipboard && window.isSecureContext) {
-    await navigator.clipboard.writeText(text);
-    return;
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through */ }
   }
-  // Fallback for non-secure contexts (plain http on a LAN address, etc.).
   const ta = document.createElement('textarea');
   ta.value = text;
+  ta.setAttribute('readonly', '');
   ta.style.position = 'fixed';
+  ta.style.top = '0';
   ta.style.opacity = '0';
   document.body.appendChild(ta);
+  ta.focus();
   ta.select();
-  const ok = document.execCommand('copy');
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
   ta.remove();
-  if (!ok) throw new Error('copy failed');
+  return ok;
 }
 
 copyBtn.addEventListener('click', async () => {
@@ -257,11 +299,18 @@ copyBtn.addEventListener('click', async () => {
   const boxes = [...stepsEl.querySelectorAll('input[type=checkbox]')];
   const text = current.steps.map((s, i) =>
     `${boxes[i].checked ? '☑' : '☐'} 第 ${i + 1} 步：${s.action}\n   完成標準：${s.done}\n   停損點：${s.stop}`).join('\n');
-  try {
-    await copyText(`小步拆解器：${taskEl.value.trim()}\n\n${text}`);
+  const full = `小步拆解器：${taskEl.value.trim()}\n\n${text}`;
+  const manual = document.getElementById('manual-copy');
+  const manualText = document.getElementById('manual-copy-text');
+  if (await copyText(full)) {
+    manual.hidden = true;
     statusEl.textContent = '清單已複製，可以貼到備忘錄或訊息裡。';
-  } catch {
-    statusEl.textContent = '複製失敗，請手動選取清單文字複製。';
+  } else {
+    manualText.value = full;
+    manual.hidden = false;
+    manualText.focus();
+    manualText.select();
+    statusEl.textContent = '自動複製被擋下了，已顯示可手動複製的文字。';
   }
 });
 
